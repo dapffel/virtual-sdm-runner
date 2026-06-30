@@ -1,0 +1,34 @@
+from virtual_sdm_runner import compile_experiment
+
+
+def test_compile_lit_review_pipeline_result() -> None:
+    extracted = {
+        "requirements": {
+            "study": {"title": "Cane toad SDM"},
+            "occurrence": {"total_presences": 1183, "total_absences": None},
+            "predictors": {"variables": ["BIO1", "BIO12", "elevation"]},
+            "models": [{"algorithm": "MaxEnt"}],
+            "evaluation": {"cv_strategy": "10-fold cross-validation"},
+        }
+    }
+
+    plan = compile_experiment(extracted, random_seed=7)
+
+    assert plan.source_title == "Cane toad SDM"
+    assert plan.virtual_species.predictor_names == ["BIO1", "BIO12", "elevation"]
+    assert plan.sampling.n_presences == 1_000
+    assert plan.sampling.n_absences == 1_000
+    assert plan.evaluation.cv_folds == 10
+    assert plan.model.algorithm == "logistic_regression"
+    assert plan.model.paper_algorithm == "MaxEnt"
+    assert plan.unsupported_steps == ["Model algorithm is not executable in v0.1: MaxEnt"]
+    assert plan.random_seed == 7
+
+
+def test_compile_minimal_requirements_records_defaults() -> None:
+    plan = compile_experiment({"study": {"title": "Sparse paper"}})
+
+    assert plan.virtual_species.predictor_names == ["environment_1", "environment_2"]
+    assert plan.sampling.n_presences == 200
+    assert plan.sampling.n_absences == 200
+    assert plan.assumptions
