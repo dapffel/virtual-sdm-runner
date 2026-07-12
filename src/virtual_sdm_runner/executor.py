@@ -7,7 +7,9 @@ from sklearn.model_selection import StratifiedKFold, cross_val_predict
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
+from .ledger import RunLedger
 from .models import ExperimentMetrics, ExperimentPlan, ExperimentResult
+from .quality import compute_quality
 from .simulation import generate_landscape, sample_observations
 
 
@@ -27,8 +29,12 @@ def _build_model(plan: ExperimentPlan) -> Pipeline:
     )
 
 
-def run_experiment(plan: ExperimentPlan) -> ExperimentResult:
-    """Execute one reproducible virtual-species experiment from a validated plan."""
+def run_experiment(plan: ExperimentPlan, *, ledger: RunLedger | None = None) -> ExperimentResult:
+    """Execute one reproducible virtual-species experiment from a validated plan.
+
+    When a ``ledger`` is given, the result is appended to it so later runs can
+    aggregate into a capability backlog; without one the call is pure.
+    """
     landscape = generate_landscape(plan)
     observations = sample_observations(plan, landscape)
     cross_validation = StratifiedKFold(
@@ -53,24 +59,32 @@ def run_experiment(plan: ExperimentPlan) -> ExperimentResult:
     landscape_predictions = model.predict_proba(landscape.predictors)[:, 1]
     truth_correlation = float(np.corrcoef(landscape.suitability, landscape_predictions)[0, 1])
     fitted_model = model.named_steps["model"]
+    fitted_coefficients = [float(value) for value in fitted_model.coef_[0]]
 
-    return ExperimentResult(
+    metrics = ExperimentMetrics(
+        auc=float(roc_auc_score(observations.labels, probabilities)),
+        accuracy=float(accuracy_score(observations.labels, predictions)),
+        sensitivity=sensitivity,
+        specificity=specificity,
+        tss=sensitivity + specificity - 1.0,
+        truth_correlation=truth_correlation,
+    )
+    quality = compute_quality(plan.virtual_species.coefficients, fitted_coefficients, metrics)
+
+    result = ExperimentResult(
         source_title=plan.source_title,
         model_algorithm=plan.model.algorithm,
         predictor_names=plan.virtual_species.predictor_names,
         n_presences=plan.sampling.n_presences,
         n_absences=plan.sampling.n_absences,
         fitted_intercept=float(fitted_model.intercept_[0]),
-        fitted_coefficients=[float(value) for value in fitted_model.coef_[0]],
-        metrics=ExperimentMetrics(
-            auc=float(roc_auc_score(observations.labels, probabilities)),
-            accuracy=float(accuracy_score(observations.labels, predictions)),
-            sensitivity=sensitivity,
-            specificity=specificity,
-            tss=sensitivity + specificity - 1.0,
-            truth_correlation=truth_correlation,
-        ),
+        fitted_coefficients=fitted_coefficients,
+        metrics=metrics,
+        quality=quality,
         random_seed=plan.random_seed,
         assumptions=plan.assumptions,
         unsupported_steps=plan.unsupported_steps,
     )
+    if ledger is not None:
+        ledger.record(result)
+    return result

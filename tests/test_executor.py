@@ -23,6 +23,8 @@ def test_run_experiment_returns_valid_metrics() -> None:
     assert -1 <= result.metrics.tss <= 1
     assert result.metrics.truth_correlation > 0
     assert result.unsupported_steps == []
+    assert result.quality.grade in {"pass", "marginal", "fail"}
+    assert 0 <= result.quality.score <= 1
 
 
 def test_run_experiment_is_reproducible() -> None:
