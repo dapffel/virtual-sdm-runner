@@ -11,6 +11,25 @@ class FrozenModel(BaseModel):
     model_config = ConfigDict(frozen=True)
 
 
+class Assumption(FrozenModel):
+    """A compiler fallback made visible. ``code`` is a stable slug so identical
+    fallbacks across runs aggregate together in the learning report."""
+
+    code: str
+    message: str
+    field: str | None = None
+
+
+class UnsupportedStep(FrozenModel):
+    """A paper method the executable contract cannot yet run. ``feature`` and
+    ``code`` are stable so a capability backlog can be ranked across runs."""
+
+    code: str
+    message: str
+    feature: str
+    paper_value: str | None = None
+
+
 class VirtualSpeciesConfig(FrozenModel):
     width: int = Field(default=64, ge=16)
     height: int = Field(default=64, ge=16)
@@ -49,8 +68,8 @@ class ExperimentPlan(FrozenModel):
     sampling: SamplingConfig
     model: ModelConfig
     evaluation: EvaluationConfig
-    assumptions: list[str] = Field(default_factory=list)
-    unsupported_steps: list[str] = Field(default_factory=list)
+    assumptions: list[Assumption] = Field(default_factory=list)
+    unsupported_steps: list[UnsupportedStep] = Field(default_factory=list)
     random_seed: int = 42
 
     @model_validator(mode="after")
@@ -74,6 +93,16 @@ class ExperimentMetrics(FrozenModel):
     truth_correlation: float = Field(ge=-1, le=1)
 
 
+class QualityScore(FrozenModel):
+    """A self-assessment of one run against the *known* virtual truth. Turns raw
+    metrics into a pass/marginal/fail verdict with human-readable reasons."""
+
+    grade: Literal["pass", "marginal", "fail"]
+    score: float = Field(ge=0, le=1)
+    sign_recovery: float = Field(ge=0, le=1)
+    reasons: list[str] = Field(default_factory=list)
+
+
 class ExperimentResult(FrozenModel):
     schema_version: Literal["1.0"] = "1.0"
     source_title: str
@@ -84,6 +113,56 @@ class ExperimentResult(FrozenModel):
     fitted_intercept: float
     fitted_coefficients: list[float]
     metrics: ExperimentMetrics
+    quality: QualityScore
     random_seed: int
-    assumptions: list[str] = Field(default_factory=list)
-    unsupported_steps: list[str] = Field(default_factory=list)
+    assumptions: list[Assumption] = Field(default_factory=list)
+    unsupported_steps: list[UnsupportedStep] = Field(default_factory=list)
+
+
+# ---------------------------------------------------------------------------
+# Run ledger & learning loop
+# ---------------------------------------------------------------------------
+
+
+class RunRecord(FrozenModel):
+    """One persisted run. The ledger appends one of these per experiment so that
+    later aggregation can learn which methods to make executable next."""
+
+    timestamp: str
+    schema_version: str
+    source_title: str
+    signature: str
+    model_algorithm: str
+    quality_grade: str
+    quality_score: float
+    metrics: ExperimentMetrics
+    assumptions: list[Assumption] = Field(default_factory=list)
+    unsupported_steps: list[UnsupportedStep] = Field(default_factory=list)
+
+
+class CapabilityGap(FrozenModel):
+    """A paper method that repeatedly could not be executed — a ranked backlog
+    item for extending the executable contract."""
+
+    code: str
+    feature: str
+    count: int
+    example_paper_values: list[str] = Field(default_factory=list)
+
+
+class AssumptionFrequency(FrozenModel):
+    """How often a given compiler fallback fired — where the contract guesses most."""
+
+    code: str
+    count: int
+    example_message: str
+
+
+class LearningReport(FrozenModel):
+    """Aggregate of the run ledger: a data-driven roadmap for what to build next."""
+
+    num_runs: int
+    num_papers: int
+    grade_breakdown: dict[str, int] = Field(default_factory=dict)
+    capability_gaps: list[CapabilityGap] = Field(default_factory=list)
+    frequent_assumptions: list[AssumptionFrequency] = Field(default_factory=list)
