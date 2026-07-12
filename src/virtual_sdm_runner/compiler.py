@@ -7,10 +7,12 @@ from typing import Any
 from pydantic import BaseModel
 
 from .models import (
+    Assumption,
     EvaluationConfig,
     ExperimentPlan,
     ModelConfig,
     SamplingConfig,
+    UnsupportedStep,
     VirtualSpeciesConfig,
 )
 
@@ -29,31 +31,49 @@ def _section(data: Mapping[str, Any], name: str) -> Mapping[str, Any]:
     return value if isinstance(value, Mapping) else {}
 
 
-def _sample_count(value: Any, fallback: int, label: str, assumptions: list[str]) -> int:
+def _sample_count(value: Any, fallback: int, label: str, assumptions: list[Assumption]) -> int:
     if not isinstance(value, int) or value < 20:
-        assumptions.append(f"Used {fallback} {label}; the paper did not provide a usable count.")
+        assumptions.append(
+            Assumption(
+                code="sample_count_default",
+                message=f"Used {fallback} {label}; the paper did not provide a usable count.",
+                field=label,
+            )
+        )
         return fallback
     if value > MAX_SAMPLES_PER_CLASS:
         assumptions.append(
-            f"Capped {label} at {MAX_SAMPLES_PER_CLASS} for the initial virtual experiment "
-            f"(paper value: {value})."
+            Assumption(
+                code="sample_count_capped",
+                message=(
+                    f"Capped {label} at {MAX_SAMPLES_PER_CLASS} for the initial virtual "
+                    f"experiment (paper value: {value})."
+                ),
+                field=label,
+            )
         )
         return MAX_SAMPLES_PER_CLASS
     return value
 
 
-def _cv_folds(value: Any, assumptions: list[str]) -> int:
+def _cv_folds(value: Any, assumptions: list[Assumption]) -> int:
     if isinstance(value, str):
         match = re.search(r"\b(\d+)\s*[- ]?fold\b", value, flags=re.IGNORECASE)
         if match:
             return min(10, max(2, int(match.group(1))))
     assumptions.append(
-        "Used 5-fold stratified cross-validation; no supported fold count was found."
+        Assumption(
+            code="cv_folds_default",
+            message="Used 5-fold stratified cross-validation; no supported fold count was found.",
+            field="evaluation.cv_strategy",
+        )
     )
     return 5
 
 
-def _model_config(models: Any, assumptions: list[str], unsupported: list[str]) -> ModelConfig:
+def _model_config(
+    models: Any, assumptions: list[Assumption], unsupported: list[UnsupportedStep]
+) -> ModelConfig:
     paper_algorithm: str | None = None
     if isinstance(models, list):
         for item in models:
@@ -66,10 +86,29 @@ def _model_config(models: Any, assumptions: list[str], unsupported: list[str]) -
                     return ModelConfig(paper_algorithm=algorithm)
 
     if paper_algorithm:
-        unsupported.append(f"Model algorithm is not executable in v0.1: {paper_algorithm}")
-        assumptions.append("Used logistic regression as an explicit baseline model.")
+        unsupported.append(
+            UnsupportedStep(
+                code="unsupported_model_algorithm",
+                message=f"Model algorithm is not executable in v0.1: {paper_algorithm}",
+                feature="model_algorithm",
+                paper_value=paper_algorithm,
+            )
+        )
+        assumptions.append(
+            Assumption(
+                code="baseline_model",
+                message="Used logistic regression as an explicit baseline model.",
+                field="models",
+            )
+        )
     else:
-        assumptions.append("Used logistic regression because no model algorithm was extracted.")
+        assumptions.append(
+            Assumption(
+                code="no_model_extracted",
+                message="Used logistic regression because no model algorithm was extracted.",
+                field="models",
+            )
+        )
     return ModelConfig(paper_algorithm=paper_algorithm)
 
 
@@ -82,8 +121,8 @@ def compile_experiment(
     if not isinstance(requirements, Mapping):
         raise ValueError("Expected lit-review requirements or a PipelineResult payload")
 
-    assumptions: list[str] = []
-    unsupported: list[str] = []
+    assumptions: list[Assumption] = []
+    unsupported: list[UnsupportedStep] = []
     study = _section(requirements, "study")
     occurrence = _section(requirements, "occurrence")
     predictors = _section(requirements, "predictors")
@@ -100,12 +139,24 @@ def compile_experiment(
     )
     if not predictor_names:
         predictor_names = ["environment_1", "environment_2"]
-        assumptions.append("Used two synthetic predictors because none were extracted.")
+        assumptions.append(
+            Assumption(
+                code="synthetic_predictors",
+                message="Used two synthetic predictors because none were extracted.",
+                field="predictors.variables",
+            )
+        )
 
     # The paper describes a fitted species, not virtual ground truth. Deterministic
     # alternating coefficients create that truth while keeping the assumption visible.
     coefficients = [((-1.0) ** index) / (index + 1) for index in range(len(predictor_names))]
-    assumptions.append("Used deterministic synthetic response coefficients for virtual truth.")
+    assumptions.append(
+        Assumption(
+            code="synthetic_coefficients",
+            message="Used deterministic synthetic response coefficients for virtual truth.",
+            field="virtual_species.coefficients",
+        )
+    )
 
     n_presences = _sample_count(occurrence.get("total_presences"), 200, "presences", assumptions)
     n_absences = _sample_count(
