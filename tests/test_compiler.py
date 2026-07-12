@@ -21,7 +21,11 @@ def test_compile_lit_review_pipeline_result() -> None:
     assert plan.evaluation.cv_folds == 10
     assert plan.model.algorithm == "logistic_regression"
     assert plan.model.paper_algorithm == "MaxEnt"
-    assert plan.unsupported_steps == ["Model algorithm is not executable in v0.1: MaxEnt"]
+    assert len(plan.unsupported_steps) == 1
+    step = plan.unsupported_steps[0]
+    assert step.code == "unsupported_model_algorithm"
+    assert step.feature == "model_algorithm"
+    assert step.paper_value == "MaxEnt"
     assert plan.random_seed == 7
 
 
@@ -31,4 +35,6 @@ def test_compile_minimal_requirements_records_defaults() -> None:
     assert plan.virtual_species.predictor_names == ["environment_1", "environment_2"]
     assert plan.sampling.n_presences == 200
     assert plan.sampling.n_absences == 200
-    assert plan.assumptions
+    codes = {assumption.code for assumption in plan.assumptions}
+    assert "synthetic_predictors" in codes
+    assert "no_model_extracted" in codes

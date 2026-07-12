@@ -9,6 +9,8 @@ which the ledger then aggregates across runs.
 
 from __future__ import annotations
 
+from typing import Literal
+
 from .models import ExperimentMetrics, QualityScore
 
 # Marginal boundaries: below these a run is flagged with a reason.
@@ -52,6 +54,7 @@ def compute_quality(
     ]
     score = sum(components) / len(components)
 
+    grade: Literal["pass", "marginal", "fail"]
     if (
         sign_recovery < FAIL_SIGN_RECOVERY
         or metrics.truth_correlation < FAIL_TRUTH_CORRELATION

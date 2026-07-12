@@ -18,13 +18,7 @@ from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .models import (
-    AssumptionFrequency,
-    CapabilityGap,
-    ExperimentResult,
-    LearningReport,
-    RunRecord,
-)
+from .models import AssumptionFrequency, CapabilityGap, ExperimentResult, LearningReport, RunRecord
 
 
 def _signature(result: ExperimentResult) -> str:
