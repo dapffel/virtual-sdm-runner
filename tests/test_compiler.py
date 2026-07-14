@@ -65,3 +65,51 @@ def test_compile_minimal_requirements_records_defaults() -> None:
     codes = {assumption.code for assumption in plan.assumptions}
     assert "synthetic_predictors" in codes
     assert "no_model_extracted" in codes
+
+
+def test_sample_counts_are_capped() -> None:
+    plan = compile_experiment(
+        {
+            "study": {"title": "Huge dataset"},
+            "predictors": {"variables": ["BIO1"]},
+            "occurrence": {"total_presences": 50_000, "total_absences": 40_000},
+        }
+    )
+
+    assert plan.sampling.n_presences == 1_000
+    assert plan.sampling.n_absences == 1_000
+    assert "sample_count_capped" in {a.code for a in plan.assumptions}
+
+
+def test_below_minimum_sample_count_falls_back_to_default() -> None:
+    plan = compile_experiment(
+        {
+            "study": {"title": "Tiny dataset"},
+            "predictors": {"variables": ["BIO1"]},
+            "occurrence": {"total_presences": 5, "total_absences": 300},
+        }
+    )
+
+    assert plan.sampling.n_presences == 200
+    assert plan.sampling.n_absences == 300
+    assert "sample_count_default" in {a.code for a in plan.assumptions}
+
+
+def test_cv_folds_parsed_from_free_text_and_clamped() -> None:
+    plan = compile_experiment(
+        {
+            "study": {"title": "Folds"},
+            "predictors": {"variables": ["BIO1"]},
+            "evaluation": {"cv_strategy": "repeated 3-fold cross-validation"},
+        }
+    )
+    assert plan.evaluation.cv_folds == 3
+
+    clamped = compile_experiment(
+        {
+            "study": {"title": "Too many folds"},
+            "predictors": {"variables": ["BIO1"]},
+            "evaluation": {"cv_strategy": "20-fold"},
+        }
+    )
+    assert clamped.evaluation.cv_folds == 10

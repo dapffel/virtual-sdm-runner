@@ -34,6 +34,22 @@ def test_run_experiment_is_reproducible() -> None:
     assert first == second
 
 
+def test_different_seeds_produce_different_results() -> None:
+    extraction = {
+        "study": {"title": "Seed sensitivity"},
+        "occurrence": {"total_presences": 120, "total_absences": 140},
+        "predictors": {"variables": ["BIO1", "BIO12", "elevation"]},
+        "models": [{"algorithm": "GLM"}],
+        "evaluation": {"cv_strategy": "5-fold CV"},
+    }
+    one = run_experiment(compile_experiment(extraction, random_seed=1))
+    two = run_experiment(compile_experiment(extraction, random_seed=2))
+
+    # Same plan shape, different randomness: the landscape, sampling, and fit all move.
+    assert one.random_seed != two.random_seed
+    assert one.fitted_coefficients != two.fitted_coefficients
+
+
 def _random_forest_plan() -> ExperimentPlan:
     return compile_experiment(
         {
