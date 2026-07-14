@@ -29,14 +29,31 @@ def compute_quality(
     fitted_coefficients: list[float],
     metrics: ExperimentMetrics,
 ) -> QualityScore:
-    """Judge a run against known truth, returning a graded, reasoned score."""
+    """Judge a run against known truth, returning a graded, reasoned score.
+
+    Coefficient sign recovery is only meaningful when the fitted model exposes
+    signed coefficients. For coefficient-free models (e.g. random forest) it is
+    skipped entirely — ``sign_recovery`` is ``None`` and grading rests on the
+    metric floors alone, so such a model is neither rewarded nor penalized for a
+    signal it cannot produce.
+    """
     reasons: list[str] = []
 
-    pairs = list(zip(true_coefficients, fitted_coefficients))
-    signs_matched = sum(1 for true, fitted in pairs if (true >= 0) == (fitted >= 0))
-    sign_recovery = signs_matched / len(pairs) if pairs else 0.0
-    if sign_recovery < 1.0:
-        reasons.append(f"recovered {signs_matched}/{len(pairs)} coefficient signs")
+    components = [
+        max(0.0, metrics.truth_correlation),
+        metrics.auc,
+        (metrics.tss + 1.0) / 2.0,
+    ]
+
+    sign_recovery: float | None = None
+    if fitted_coefficients:
+        pairs = list(zip(true_coefficients, fitted_coefficients))
+        signs_matched = sum(1 for true, fitted in pairs if (true >= 0) == (fitted >= 0))
+        sign_recovery = signs_matched / len(pairs) if pairs else 0.0
+        if sign_recovery < 1.0:
+            reasons.append(f"recovered {signs_matched}/{len(pairs)} coefficient signs")
+        components.append(sign_recovery)
+
     if metrics.truth_correlation < MIN_TRUTH_CORRELATION:
         reasons.append(
             f"truth correlation {metrics.truth_correlation:.2f} below {MIN_TRUTH_CORRELATION}"
@@ -46,17 +63,11 @@ def compute_quality(
     if metrics.tss < MIN_TSS:
         reasons.append(f"TSS {metrics.tss:.2f} below {MIN_TSS}")
 
-    components = [
-        sign_recovery,
-        max(0.0, metrics.truth_correlation),
-        metrics.auc,
-        (metrics.tss + 1.0) / 2.0,
-    ]
     score = sum(components) / len(components)
 
     grade: Literal["pass", "marginal", "fail"]
     if (
-        sign_recovery < FAIL_SIGN_RECOVERY
+        (sign_recovery is not None and sign_recovery < FAIL_SIGN_RECOVERY)
         or metrics.truth_correlation < FAIL_TRUTH_CORRELATION
         or metrics.auc < FAIL_AUC
     ):

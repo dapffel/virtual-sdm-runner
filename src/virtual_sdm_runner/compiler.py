@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel
 
@@ -17,7 +17,16 @@ from .models import (
 )
 
 MAX_SAMPLES_PER_CLASS = 1_000
-SUPPORTED_ALGORITHM_NAMES = {"glm", "logistic", "logistic regression"}
+
+# Paper algorithm names (lowercased) mapped to the executable model they compile to.
+ALGORITHM_ALIASES: dict[str, Literal["logistic_regression", "random_forest"]] = {
+    "glm": "logistic_regression",
+    "logistic": "logistic_regression",
+    "logistic regression": "logistic_regression",
+    "rf": "random_forest",
+    "random forest": "random_forest",
+    "randomforest": "random_forest",
+}
 
 
 def _as_mapping(value: BaseModel | Mapping[str, Any]) -> Mapping[str, Any]:
@@ -82,8 +91,9 @@ def _model_config(
             algorithm = item.get("algorithm")
             if isinstance(algorithm, str):
                 paper_algorithm = algorithm
-                if algorithm.strip().lower() in SUPPORTED_ALGORITHM_NAMES:
-                    return ModelConfig(paper_algorithm=algorithm)
+                internal = ALGORITHM_ALIASES.get(algorithm.strip().lower())
+                if internal is not None:
+                    return ModelConfig(algorithm=internal, paper_algorithm=algorithm)
 
     if paper_algorithm:
         unsupported.append(

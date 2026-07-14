@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import numpy as np
+from sklearn.base import ClassifierMixin
+from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score, confusion_matrix, roc_auc_score
 from sklearn.model_selection import StratifiedKFold, cross_val_predict
@@ -13,20 +15,23 @@ from .quality import compute_quality
 from .simulation import generate_landscape, sample_observations
 
 
-def _build_model(plan: ExperimentPlan) -> Pipeline:
-    return Pipeline(
-        [
-            ("scale", StandardScaler()),
-            (
-                "model",
-                LogisticRegression(
-                    C=plan.model.regularization_c,
-                    max_iter=plan.model.max_iterations,
-                    random_state=plan.random_seed,
-                ),
-            ),
-        ]
+def _estimator(plan: ExperimentPlan) -> ClassifierMixin:
+    if plan.model.algorithm == "random_forest":
+        return RandomForestClassifier(
+            n_estimators=plan.model.n_estimators,
+            max_depth=plan.model.max_depth,
+            random_state=plan.random_seed,
+        )
+    return LogisticRegression(
+        C=plan.model.regularization_c,
+        max_iter=plan.model.max_iterations,
+        random_state=plan.random_seed,
     )
+
+
+def _build_model(plan: ExperimentPlan) -> Pipeline:
+    # Scaling is a no-op for the tree model but keeps one uniform pipeline shape.
+    return Pipeline([("scale", StandardScaler()), ("model", _estimator(plan))])
 
 
 def run_experiment(plan: ExperimentPlan, *, ledger: RunLedger | None = None) -> ExperimentResult:
@@ -59,7 +64,12 @@ def run_experiment(plan: ExperimentPlan, *, ledger: RunLedger | None = None) -> 
     landscape_predictions = model.predict_proba(landscape.predictors)[:, 1]
     truth_correlation = float(np.corrcoef(landscape.suitability, landscape_predictions)[0, 1])
     fitted_model = model.named_steps["model"]
-    fitted_coefficients = [float(value) for value in fitted_model.coef_[0]]
+    if hasattr(fitted_model, "coef_"):
+        fitted_coefficients = [float(value) for value in fitted_model.coef_[0]]
+        fitted_intercept: float | None = float(fitted_model.intercept_[0])
+    else:
+        fitted_coefficients = []
+        fitted_intercept = None
 
     metrics = ExperimentMetrics(
         auc=float(roc_auc_score(observations.labels, probabilities)),
@@ -77,7 +87,7 @@ def run_experiment(plan: ExperimentPlan, *, ledger: RunLedger | None = None) -> 
         predictor_names=plan.virtual_species.predictor_names,
         n_presences=plan.sampling.n_presences,
         n_absences=plan.sampling.n_absences,
-        fitted_intercept=float(fitted_model.intercept_[0]),
+        fitted_intercept=fitted_intercept,
         fitted_coefficients=fitted_coefficients,
         metrics=metrics,
         quality=quality,

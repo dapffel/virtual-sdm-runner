@@ -29,6 +29,33 @@ def test_compile_lit_review_pipeline_result() -> None:
     assert plan.random_seed == 7
 
 
+def test_compile_routes_random_forest_to_executable() -> None:
+    plan = compile_experiment(
+        {
+            "study": {"title": "RF paper"},
+            "predictors": {"variables": ["BIO1", "BIO12"]},
+            "models": [{"algorithm": "Random Forest"}],
+        }
+    )
+
+    assert plan.model.algorithm == "random_forest"
+    assert plan.model.paper_algorithm == "Random Forest"
+    assert plan.unsupported_steps == []
+
+
+def test_compile_prefers_first_supported_over_unsupported() -> None:
+    plan = compile_experiment(
+        {
+            "study": {"title": "Mixed methods"},
+            "predictors": {"variables": ["BIO1"]},
+            "models": [{"algorithm": "MaxEnt"}, {"algorithm": "RF"}],
+        }
+    )
+
+    assert plan.model.algorithm == "random_forest"
+    assert plan.unsupported_steps == []
+
+
 def test_compile_minimal_requirements_records_defaults() -> None:
     plan = compile_experiment({"study": {"title": "Sparse paper"}})
 

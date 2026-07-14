@@ -3,16 +3,20 @@
 Compile structured methodology extracted by `lit-review` into a validated,
 reproducible virtual-species experiment.
 
-The first release deliberately supports one complete path:
+The runner supports one complete, executable path:
 
 ```text
 lit-review JSON
     -> ExperimentPlan
     -> synthetic environmental grid and known virtual-species truth
     -> presence/absence sampling
-    -> logistic-regression SDM with stratified cross-validation
+    -> SDM (logistic regression or random forest) with stratified cross-validation
     -> metrics against observations and known truth
 ```
+
+Executable model algorithms: **logistic regression** (`GLM`, `logistic`) and
+**random forest** (`RF`, `random forest`). A paper method outside this set is recorded
+as an unsupported step rather than silently substituted.
 
 Unsupported paper methods are never silently executed. The compiler records them in
 `unsupported_steps` and records every fallback in `assumptions`. Both are typed records
@@ -57,6 +61,10 @@ known. `run_experiment` exploits that to grade itself: `compute_quality` checks 
 the fitted model recovered the sign of every true coefficient and whether its predictions
 track the true suitability surface (`truth_correlation`, `auc`, `tss`), returning a
 `pass`/`marginal`/`fail` `QualityScore` with human-readable `reasons`.
+
+Coefficient-free models (random forest) expose no signed coefficients, so `sign_recovery`
+is `None` for them and grading rests on the metric floors alone — such a model is neither
+rewarded nor penalized for a signal it cannot produce.
 
 ## Learning loop
 

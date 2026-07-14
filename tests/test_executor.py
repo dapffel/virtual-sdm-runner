@@ -32,3 +32,29 @@ def test_run_experiment_is_reproducible() -> None:
     second = run_experiment(_plan())
 
     assert first == second
+
+
+def _random_forest_plan() -> ExperimentPlan:
+    return compile_experiment(
+        {
+            "study": {"title": "Random forest paper"},
+            "occurrence": {"total_presences": 120, "total_absences": 140},
+            "predictors": {"variables": ["BIO1", "BIO12", "elevation"]},
+            "models": [{"algorithm": "Random Forest"}],
+            "evaluation": {"cv_strategy": "5-fold CV"},
+        },
+        random_seed=11,
+    )
+
+
+def test_run_random_forest_experiment() -> None:
+    result = run_experiment(_random_forest_plan())
+
+    assert result.model_algorithm == "random_forest"
+    # Tree model exposes no signed coefficients, so those fields stay empty...
+    assert result.fitted_coefficients == []
+    assert result.fitted_intercept is None
+    # ...and sign recovery is not applicable, but metric-based grading still runs.
+    assert result.quality.sign_recovery is None
+    assert result.quality.grade in {"pass", "marginal", "fail"}
+    assert 0 <= result.metrics.auc <= 1

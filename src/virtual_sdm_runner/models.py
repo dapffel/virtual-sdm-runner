@@ -50,10 +50,14 @@ class SamplingConfig(FrozenModel):
 
 
 class ModelConfig(FrozenModel):
-    algorithm: Literal["logistic_regression"] = "logistic_regression"
+    algorithm: Literal["logistic_regression", "random_forest"] = "logistic_regression"
     paper_algorithm: str | None = None
+    # Logistic regression hyperparameters.
     regularization_c: float = Field(default=1.0, gt=0)
     max_iterations: int = Field(default=1_000, ge=100)
+    # Random forest hyperparameters.
+    n_estimators: int = Field(default=300, ge=10)
+    max_depth: int | None = Field(default=None, ge=1)
 
 
 class EvaluationConfig(FrozenModel):
@@ -62,7 +66,7 @@ class EvaluationConfig(FrozenModel):
 
 
 class ExperimentPlan(FrozenModel):
-    schema_version: Literal["1.0"] = "1.0"
+    schema_version: Literal["1.0", "1.1"] = "1.1"
     source_title: str
     virtual_species: VirtualSpeciesConfig
     sampling: SamplingConfig
@@ -99,19 +103,21 @@ class QualityScore(FrozenModel):
 
     grade: Literal["pass", "marginal", "fail"]
     score: float = Field(ge=0, le=1)
-    sign_recovery: float = Field(ge=0, le=1)
+    # None when the fitted model has no signed coefficients (e.g. random forest).
+    sign_recovery: float | None = Field(default=None, ge=0, le=1)
     reasons: list[str] = Field(default_factory=list)
 
 
 class ExperimentResult(FrozenModel):
-    schema_version: Literal["1.0"] = "1.0"
+    schema_version: Literal["1.0", "1.1"] = "1.1"
     source_title: str
     model_algorithm: str
     predictor_names: list[str]
     n_presences: int
     n_absences: int
-    fitted_intercept: float
-    fitted_coefficients: list[float]
+    # None/empty for coefficient-free models such as random forest.
+    fitted_intercept: float | None = None
+    fitted_coefficients: list[float] = Field(default_factory=list)
     metrics: ExperimentMetrics
     quality: QualityScore
     random_seed: int
