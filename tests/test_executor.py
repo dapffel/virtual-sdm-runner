@@ -74,3 +74,33 @@ def test_run_random_forest_experiment() -> None:
     assert result.quality.sign_recovery is None
     assert result.quality.grade in {"pass", "marginal", "fail"}
     assert 0 <= result.metrics.auc <= 1
+
+
+def _maxent_plan() -> ExperimentPlan:
+    return compile_experiment(
+        {
+            "study": {"title": "MaxEnt paper"},
+            "occurrence": {"total_presences": 200, "total_absences": 200},
+            "predictors": {"variables": ["BIO1", "BIO12", "elevation"]},
+            "models": [{"algorithm": "MaxEnt"}],
+            "evaluation": {"cv_strategy": "5-fold CV"},
+        },
+        random_seed=3,
+    )
+
+
+def test_run_maxent_experiment() -> None:
+    result = run_experiment(_maxent_plan())
+
+    assert result.model_algorithm == "maxent"
+    # MaxEnt fits an expanded feature basis, so it reports no predictor coefficients
+    # and sign recovery is skipped; metric-based grading still applies.
+    assert result.fitted_coefficients == []
+    assert result.fitted_intercept is None
+    assert result.quality.sign_recovery is None
+    assert result.quality.grade in {"pass", "marginal", "fail"}
+    assert result.metrics.truth_correlation > 0
+
+
+def test_maxent_is_reproducible() -> None:
+    assert run_experiment(_maxent_plan()) == run_experiment(_maxent_plan())

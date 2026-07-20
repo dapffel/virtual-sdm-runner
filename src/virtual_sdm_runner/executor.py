@@ -1,13 +1,12 @@
 from __future__ import annotations
 
 import numpy as np
-from sklearn.base import ClassifierMixin
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score, confusion_matrix, roc_auc_score
 from sklearn.model_selection import StratifiedKFold, cross_val_predict
 from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import StandardScaler
+from sklearn.preprocessing import PolynomialFeatures, StandardScaler
 
 from .ledger import RunLedger
 from .models import ExperimentMetrics, ExperimentPlan, ExperimentResult
@@ -15,23 +14,57 @@ from .quality import compute_quality
 from .simulation import generate_landscape, sample_observations
 
 
-def _estimator(plan: ExperimentPlan) -> ClassifierMixin:
-    if plan.model.algorithm == "random_forest":
-        return RandomForestClassifier(
-            n_estimators=plan.model.n_estimators,
-            max_depth=plan.model.max_depth,
-            random_state=plan.random_seed,
-        )
-    return LogisticRegression(
-        C=plan.model.regularization_c,
-        max_iter=plan.model.max_iterations,
-        random_state=plan.random_seed,
-    )
-
-
 def _build_model(plan: ExperimentPlan) -> Pipeline:
-    # Scaling is a no-op for the tree model but keeps one uniform pipeline shape.
-    return Pipeline([("scale", StandardScaler()), ("model", _estimator(plan))])
+    algorithm = plan.model.algorithm
+    if algorithm == "random_forest":
+        # Scaling is a no-op for the tree model but keeps one uniform pipeline shape.
+        return Pipeline(
+            [
+                ("scale", StandardScaler()),
+                (
+                    "model",
+                    RandomForestClassifier(
+                        n_estimators=plan.model.n_estimators,
+                        max_depth=plan.model.max_depth,
+                        random_state=plan.random_seed,
+                    ),
+                ),
+            ]
+        )
+    if algorithm == "maxent":
+        # maxnet-style MaxEnt: an L1-penalized logistic regression over expanded
+        # feature classes (linear, quadratic, products) — the standard,
+        # dependency-free equivalent of Phillips' Maxent on presence/background data.
+        steps: list = []
+        if plan.model.maxent_quadratic:
+            steps.append(("features", PolynomialFeatures(degree=2, include_bias=False)))
+        steps.append(("scale", StandardScaler()))
+        steps.append(
+            (
+                "model",
+                LogisticRegression(
+                    penalty="l1",
+                    solver="liblinear",
+                    C=plan.model.maxent_regularization,
+                    max_iter=plan.model.max_iterations,
+                    random_state=plan.random_seed,
+                ),
+            )
+        )
+        return Pipeline(steps)
+    return Pipeline(
+        [
+            ("scale", StandardScaler()),
+            (
+                "model",
+                LogisticRegression(
+                    C=plan.model.regularization_c,
+                    max_iter=plan.model.max_iterations,
+                    random_state=plan.random_seed,
+                ),
+            ),
+        ]
+    )
 
 
 def run_experiment(plan: ExperimentPlan, *, ledger: RunLedger | None = None) -> ExperimentResult:
@@ -63,8 +96,10 @@ def run_experiment(plan: ExperimentPlan, *, ledger: RunLedger | None = None) -> 
     model.fit(observations.features, observations.labels)
     landscape_predictions = model.predict_proba(landscape.predictors)[:, 1]
     truth_correlation = float(np.corrcoef(landscape.suitability, landscape_predictions)[0, 1])
+    # Only plain logistic regression fits coefficients that map one-to-one onto the
+    # predictors; random forest has none and MaxEnt fits an expanded feature basis.
     fitted_model = model.named_steps["model"]
-    if hasattr(fitted_model, "coef_"):
+    if plan.model.algorithm == "logistic_regression":
         fitted_coefficients = [float(value) for value in fitted_model.coef_[0]]
         fitted_intercept: float | None = float(fitted_model.intercept_[0])
     else:

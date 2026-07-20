@@ -44,14 +44,15 @@ lit-review JSON  --compile-->  ExperimentPlan  --run-->  ExperimentResult
 `ExperimentPlan.schema_version` is the versioned contract between the two stages (currently
 `"1.1"`; `"1.0"` plans still load). **Only extend it alongside an executable implementation
 and tests** — never add a plan field the executor ignores. Executable model algorithms are
-logistic regression and random forest; anything else compiles to an `UnsupportedStep`.
+logistic regression, random forest, and a maxnet-style MaxEnt (penalized logistic regression
+over expanded feature classes); anything else compiles to an `UnsupportedStep`.
 
 ### Quality gate
 
 `compute_quality` turns raw metrics into a `pass`/`marginal`/`fail` `QualityScore` with
 reasons, using the known truth: coefficient **sign recovery** (skipped, `sign_recovery=None`,
-for coefficient-free models like random forest) plus floors on `truth_correlation`, `auc`,
-and `tss`.
+for models without predictor-aligned coefficients — random forest and MaxEnt) plus floors on
+`truth_correlation`, `auc`, and `tss`.
 
 ### Learning loop
 

@@ -10,13 +10,15 @@ lit-review JSON
     -> ExperimentPlan
     -> synthetic environmental grid and known virtual-species truth
     -> presence/absence sampling
-    -> SDM (logistic regression or random forest) with stratified cross-validation
+    -> SDM (logistic regression, random forest, or MaxEnt) with stratified cross-validation
     -> metrics against observations and known truth
 ```
 
-Executable model algorithms: **logistic regression** (`GLM`, `logistic`) and
-**random forest** (`RF`, `random forest`). A paper method outside this set is recorded
-as an unsupported step rather than silently substituted.
+Executable model algorithms: **logistic regression** (`GLM`, `logistic`), **random forest**
+(`RF`, `random forest`), and **MaxEnt** (`MaxEnt`, `maxnet`, `maximum entropy`) — implemented
+as a maxnet-style penalized logistic regression over expanded feature classes (linear,
+quadratic, products), the standard dependency-free equivalent of Phillips' Maxent. A paper
+method outside this set is recorded as an unsupported step rather than silently substituted.
 
 Unsupported paper methods are never silently executed. The compiler records them in
 `unsupported_steps` and records every fallback in `assumptions`. Both are typed records
@@ -62,9 +64,9 @@ the fitted model recovered the sign of every true coefficient and whether its pr
 track the true suitability surface (`truth_correlation`, `auc`, `tss`), returning a
 `pass`/`marginal`/`fail` `QualityScore` with human-readable `reasons`.
 
-Coefficient-free models (random forest) expose no signed coefficients, so `sign_recovery`
-is `None` for them and grading rests on the metric floors alone — such a model is neither
-rewarded nor penalized for a signal it cannot produce.
+Models without predictor-aligned coefficients — random forest (none) and MaxEnt (fit over an
+expanded feature basis) — report `sign_recovery` as `None`, so grading rests on the metric
+floors alone; such a model is neither rewarded nor penalized for a signal it cannot produce.
 
 ## Learning loop
 
@@ -74,7 +76,7 @@ JSONL log. `learn_from_runs` then aggregates that log into a `LearningReport`:
 
 - **`capability_gaps`** — paper methods that could not be executed, ranked by how many
   papers hit them. This *is* the backlog: it tells you which contract extension
-  (MaxEnt, spatial CV, rasters, …) would unlock the most real papers next.
+  (spatial CV, rasters, sampling bias, …) would unlock the most real papers next.
 - **`frequent_assumptions`** — where the compiler guesses most, i.e. where extraction or
   the contract is weakest.
 
@@ -113,5 +115,5 @@ The compiler accepts either the `SDMRequirements` object itself or the full
 additional fields, keeping this package independent of LLM and PDF dependencies.
 
 `ExperimentPlan.schema_version` is the versioned execution contract. Future additions
-such as raster inputs, spatial cross-validation, MaxEnt, sampling bias, and projections
+such as raster inputs, spatial cross-validation, sampling bias, and projections
 should extend that contract only alongside an executable implementation and tests.

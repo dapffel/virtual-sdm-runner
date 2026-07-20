@@ -19,13 +19,16 @@ from .models import (
 MAX_SAMPLES_PER_CLASS = 1_000
 
 # Paper algorithm names (lowercased) mapped to the executable model they compile to.
-ALGORITHM_ALIASES: dict[str, Literal["logistic_regression", "random_forest"]] = {
+ALGORITHM_ALIASES: dict[str, Literal["logistic_regression", "random_forest", "maxent"]] = {
     "glm": "logistic_regression",
     "logistic": "logistic_regression",
     "logistic regression": "logistic_regression",
     "rf": "random_forest",
     "random forest": "random_forest",
     "randomforest": "random_forest",
+    "maxent": "maxent",
+    "maxnet": "maxent",
+    "maximum entropy": "maxent",
 }
 
 

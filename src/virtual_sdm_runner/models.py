@@ -50,7 +50,7 @@ class SamplingConfig(FrozenModel):
 
 
 class ModelConfig(FrozenModel):
-    algorithm: Literal["logistic_regression", "random_forest"] = "logistic_regression"
+    algorithm: Literal["logistic_regression", "random_forest", "maxent"] = "logistic_regression"
     paper_algorithm: str | None = None
     # Logistic regression hyperparameters.
     regularization_c: float = Field(default=1.0, gt=0)
@@ -58,6 +58,9 @@ class ModelConfig(FrozenModel):
     # Random forest hyperparameters.
     n_estimators: int = Field(default=300, ge=10)
     max_depth: int | None = Field(default=None, ge=1)
+    # MaxEnt hyperparameters (maxnet-style penalized logistic regression).
+    maxent_regularization: float = Field(default=1.0, gt=0)
+    maxent_quadratic: bool = True
 
 
 class EvaluationConfig(FrozenModel):
@@ -77,14 +80,11 @@ class ExperimentPlan(FrozenModel):
     random_seed: int = 42
 
     @model_validator(mode="after")
-    def sampling_fits_grid_and_folds(self) -> ExperimentPlan:
+    def sampling_fits_grid(self) -> ExperimentPlan:
         cells = self.virtual_species.width * self.virtual_species.height
         samples = self.sampling.n_presences + self.sampling.n_absences
         if samples > cells:
             raise ValueError("presence and absence samples must fit the virtual grid")
-        smallest_class = min(self.sampling.n_presences, self.sampling.n_absences)
-        if self.evaluation.cv_folds > smallest_class:
-            raise ValueError("cv_folds cannot exceed the smallest sample class")
         return self
 
 

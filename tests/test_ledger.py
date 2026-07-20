@@ -15,7 +15,7 @@ def _extraction(title: str, algorithm: str) -> dict:
 
 def test_ledger_round_trips(tmp_path: Path) -> None:
     ledger = RunLedger(tmp_path / "runs.jsonl")
-    plan = compile_experiment(_extraction("Toad paper", "MaxEnt"))
+    plan = compile_experiment(_extraction("Toad paper", "BRT"))
 
     run_experiment(plan, ledger=ledger)
     run_experiment(plan, ledger=ledger)
@@ -23,15 +23,15 @@ def test_ledger_round_trips(tmp_path: Path) -> None:
     records = ledger.load()
     assert len(records) == 2
     assert records[0].source_title == "Toad paper"
-    assert records[0].unsupported_steps[0].paper_value == "MaxEnt"
+    assert records[0].unsupported_steps[0].paper_value == "BRT"
 
 
 def test_learn_ranks_capability_gaps(tmp_path: Path) -> None:
     ledger = RunLedger(tmp_path / "runs.jsonl")
-    # MaxEnt appears on two distinct papers, BRT on one.
-    run_experiment(compile_experiment(_extraction("Paper A", "MaxEnt")), ledger=ledger)
-    run_experiment(compile_experiment(_extraction("Paper B", "MaxEnt")), ledger=ledger)
-    run_experiment(compile_experiment(_extraction("Paper C", "BRT")), ledger=ledger)
+    # BRT appears on two distinct papers, SVM on one.
+    run_experiment(compile_experiment(_extraction("Paper A", "BRT")), ledger=ledger)
+    run_experiment(compile_experiment(_extraction("Paper B", "BRT")), ledger=ledger)
+    run_experiment(compile_experiment(_extraction("Paper C", "SVM")), ledger=ledger)
 
     report = learn_from_runs(ledger.load())
 
@@ -39,7 +39,7 @@ def test_learn_ranks_capability_gaps(tmp_path: Path) -> None:
     assert report.num_papers == 3
     assert report.capability_gaps[0].code == "unsupported_model_algorithm"
     assert report.capability_gaps[0].count == 3
-    assert set(report.capability_gaps[0].example_paper_values) == {"MaxEnt", "BRT"}
+    assert set(report.capability_gaps[0].example_paper_values) == {"BRT", "SVM"}
     assert sum(report.grade_breakdown.values()) == 3
 
 

@@ -7,7 +7,7 @@ def test_compile_lit_review_pipeline_result() -> None:
             "study": {"title": "Cane toad SDM"},
             "occurrence": {"total_presences": 1183, "total_absences": None},
             "predictors": {"variables": ["BIO1", "BIO12", "elevation"]},
-            "models": [{"algorithm": "MaxEnt"}],
+            "models": [{"algorithm": "BRT"}],
             "evaluation": {"cv_strategy": "10-fold cross-validation"},
         }
     }
@@ -20,12 +20,12 @@ def test_compile_lit_review_pipeline_result() -> None:
     assert plan.sampling.n_absences == 1_000
     assert plan.evaluation.cv_folds == 10
     assert plan.model.algorithm == "logistic_regression"
-    assert plan.model.paper_algorithm == "MaxEnt"
+    assert plan.model.paper_algorithm == "BRT"
     assert len(plan.unsupported_steps) == 1
     step = plan.unsupported_steps[0]
     assert step.code == "unsupported_model_algorithm"
     assert step.feature == "model_algorithm"
-    assert step.paper_value == "MaxEnt"
+    assert step.paper_value == "BRT"
     assert plan.random_seed == 7
 
 
@@ -43,12 +43,26 @@ def test_compile_routes_random_forest_to_executable() -> None:
     assert plan.unsupported_steps == []
 
 
+def test_compile_routes_maxent_to_executable() -> None:
+    plan = compile_experiment(
+        {
+            "study": {"title": "MaxEnt paper"},
+            "predictors": {"variables": ["BIO1", "BIO12"]},
+            "models": [{"algorithm": "MaxEnt"}],
+        }
+    )
+
+    assert plan.model.algorithm == "maxent"
+    assert plan.model.paper_algorithm == "MaxEnt"
+    assert plan.unsupported_steps == []
+
+
 def test_compile_prefers_first_supported_over_unsupported() -> None:
     plan = compile_experiment(
         {
             "study": {"title": "Mixed methods"},
             "predictors": {"variables": ["BIO1"]},
-            "models": [{"algorithm": "MaxEnt"}, {"algorithm": "RF"}],
+            "models": [{"algorithm": "BRT"}, {"algorithm": "RF"}],
         }
     )
 
