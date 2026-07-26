@@ -70,6 +70,94 @@ def test_compile_prefers_first_supported_over_unsupported() -> None:
     assert plan.unsupported_steps == []
 
 
+def _codes(steps: list) -> set:
+    return {step.code for step in steps}
+
+
+def test_spatial_cv_recorded_as_unsupported() -> None:
+    plan = compile_experiment(
+        {
+            "study": {"title": "Spatial CV paper"},
+            "predictors": {"variables": ["BIO1"]},
+            "models": [{"algorithm": "GLM"}],
+            "evaluation": {"cv_strategy": "spatial block 4-fold cross-validation"},
+        }
+    )
+
+    # The fold count is still honored, but the spatial design is surfaced as a gap.
+    assert plan.evaluation.cv_folds == 4
+    step = next(s for s in plan.unsupported_steps if s.code == "unsupported_cv_strategy")
+    assert step.feature == "cv_strategy"
+    assert "spatial block 4-fold cross-validation" == step.paper_value
+
+
+def test_random_cv_is_not_flagged() -> None:
+    plan = compile_experiment(
+        {
+            "study": {"title": "Plain CV"},
+            "predictors": {"variables": ["BIO1"]},
+            "models": [{"algorithm": "GLM"}],
+            "evaluation": {"cv_strategy": "10-fold cross-validation"},
+        }
+    )
+    assert "unsupported_cv_strategy" not in _codes(plan.unsupported_steps)
+
+
+def test_presence_only_design_recorded_as_unsupported() -> None:
+    plan = compile_experiment(
+        {
+            "study": {"title": "Presence-only paper"},
+            "predictors": {"variables": ["BIO1"]},
+            "models": [{"algorithm": "MaxEnt"}],
+            "occurrence": {"occurrence_type": "presence-only", "total_presences": 500},
+        }
+    )
+    step = next(s for s in plan.unsupported_steps if s.code == "unsupported_occurrence_design")
+    assert step.paper_value == "presence-only"
+
+
+def test_presence_absence_design_is_not_flagged() -> None:
+    plan = compile_experiment(
+        {
+            "study": {"title": "PA paper"},
+            "predictors": {"variables": ["BIO1"]},
+            "models": [{"algorithm": "GLM"}],
+            "occurrence": {"occurrence_type": "presence-absence"},
+        }
+    )
+    assert "unsupported_occurrence_design" not in _codes(plan.unsupported_steps)
+
+
+def test_projection_recorded_as_unsupported() -> None:
+    plan = compile_experiment(
+        {
+            "study": {"title": "Future projection paper"},
+            "predictors": {"variables": ["BIO1"]},
+            "models": [{"algorithm": "GLM"}],
+            "results": {
+                "projected_scenarios": [
+                    {"scenario_name": "SSP5-8.5 2070"},
+                    {"scenario_name": "RCP4.5 2050"},
+                ]
+            },
+        }
+    )
+    step = next(s for s in plan.unsupported_steps if s.code == "unsupported_projection")
+    assert step.paper_value == "SSP5-8.5 2070, RCP4.5 2050"
+
+
+def test_no_projection_is_not_flagged() -> None:
+    plan = compile_experiment(
+        {
+            "study": {"title": "Current-only paper"},
+            "predictors": {"variables": ["BIO1"]},
+            "models": [{"algorithm": "GLM"}],
+            "results": {"current_distribution": "widespread in lowlands"},
+        }
+    )
+    assert "unsupported_projection" not in _codes(plan.unsupported_steps)
+
+
 def test_compile_minimal_requirements_records_defaults() -> None:
     plan = compile_experiment({"study": {"title": "Sparse paper"}})
 

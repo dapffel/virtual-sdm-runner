@@ -31,6 +31,23 @@ ALGORITHM_ALIASES: dict[str, Literal["logistic_regression", "random_forest", "ma
     "maximum entropy": "maxent",
 }
 
+# Cross-validation designs the executor cannot reproduce (it does random stratified
+# k-fold only). Keyed by a marker found in the free-text strategy, valued by a label.
+NON_RANDOM_CV_MARKERS: dict[str, str] = {
+    "spatial": "spatial cross-validation",
+    "block": "block cross-validation",
+    "buffer": "buffered cross-validation",
+    "checkerboard": "checkerboard cross-validation",
+    "environmental": "environmental-block cross-validation",
+    "leave-one-out": "leave-one-out cross-validation",
+    "jackknife": "jackknife cross-validation",
+    "geographic": "geographic cross-validation",
+}
+
+# Occurrence designs the executor reproduces faithfully (it samples presence and
+# absence cells from the known truth surface). Anything else is surfaced as a gap.
+SUPPORTED_OCCURRENCE_DESIGNS = {"presence-absence", "presence/absence"}
+
 
 def _as_mapping(value: BaseModel | Mapping[str, Any]) -> Mapping[str, Any]:
     if isinstance(value, BaseModel):
@@ -81,6 +98,77 @@ def _cv_folds(value: Any, assumptions: list[Assumption]) -> int:
         )
     )
     return 5
+
+
+def _check_cv_strategy(value: Any, unsupported: list[UnsupportedStep]) -> None:
+    """Record a gap when the paper used a non-random CV design we downgrade to k-fold."""
+    if not isinstance(value, str):
+        return
+    lowered = value.lower()
+    for marker, label in NON_RANDOM_CV_MARKERS.items():
+        if marker in lowered:
+            unsupported.append(
+                UnsupportedStep(
+                    code="unsupported_cv_strategy",
+                    message=(
+                        f"{label} is not executable in this release; ran random stratified "
+                        f"k-fold instead (paper: {value.strip()})."
+                    ),
+                    feature="cv_strategy",
+                    paper_value=value.strip(),
+                )
+            )
+            return
+
+
+def _check_occurrence_design(
+    occurrence: Mapping[str, Any], unsupported: list[UnsupportedStep]
+) -> None:
+    """Record a gap when the paper's occurrence design is not presence/absence."""
+    value = occurrence.get("occurrence_type")
+    if not isinstance(value, str) or not value.strip():
+        return
+    if value.strip().lower() in SUPPORTED_OCCURRENCE_DESIGNS:
+        return
+    unsupported.append(
+        UnsupportedStep(
+            code="unsupported_occurrence_design",
+            message=(
+                "Experiment is modeled as presence-absence sampled from known truth; "
+                f"paper used: {value.strip()}."
+            ),
+            feature="occurrence_design",
+            paper_value=value.strip(),
+        )
+    )
+
+
+def _check_projection(results: Mapping[str, Any], unsupported: list[UnsupportedStep]) -> None:
+    """Record a gap when the paper projected/transferred to another time or region."""
+    names: list[str] = []
+    scenarios = results.get("projected_scenarios")
+    if isinstance(scenarios, list):
+        for item in scenarios:
+            if isinstance(item, Mapping):
+                name = item.get("scenario_name")
+                if isinstance(name, str) and name.strip():
+                    names.append(name.strip())
+
+    projected = results.get("projected_distribution")
+    has_projection = bool(names) or (isinstance(projected, str) and bool(projected.strip()))
+    if not has_projection:
+        return
+    unsupported.append(
+        UnsupportedStep(
+            code="unsupported_projection",
+            message=(
+                "Projection/transfer to another scenario is not executable in this release; "
+                "fitted and evaluated on a single landscape."
+            ),
+            feature="projection",
+            paper_value=", ".join(names) if names else None,
+        )
+    )
 
 
 def _model_config(
@@ -140,6 +228,7 @@ def compile_experiment(
     occurrence = _section(requirements, "occurrence")
     predictors = _section(requirements, "predictors")
     evaluation = _section(requirements, "evaluation")
+    results = _section(requirements, "results")
 
     title = study.get("title")
     source_title = title if isinstance(title, str) and title.strip() else "Untitled SDM study"
@@ -175,6 +264,10 @@ def compile_experiment(
     n_absences = _sample_count(
         occurrence.get("total_absences"), n_presences, "absences/background points", assumptions
     )
+
+    _check_cv_strategy(evaluation.get("cv_strategy"), unsupported)
+    _check_occurrence_design(occurrence, unsupported)
+    _check_projection(results, unsupported)
 
     return ExperimentPlan(
         source_title=source_title,

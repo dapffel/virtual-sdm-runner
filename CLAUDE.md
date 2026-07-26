@@ -35,6 +35,9 @@ lit-review JSON  --compile-->  ExperimentPlan  --run-->  ExperimentResult
 - **compile** (`compile_experiment`) is a pure transform: it reads only stable public
   fields from the extraction and never executes an unsupported method. Every fallback is
   recorded as a typed `Assumption`; every method it cannot run is a typed `UnsupportedStep`.
+  Unsupported detection spans the model algorithm, CV design (non-random strategies), the
+  occurrence design (non presence-absence), and projection/transfer, so the learning loop's
+  backlog is not blind to anything but model choice.
 - **run** (`run_experiment`) generates the synthetic landscape and known truth, samples
   presences/absences, fits the model with stratified cross-validation, scores metrics
   against both the observations and the known truth, and grades the run.

@@ -23,7 +23,11 @@ method outside this set is recorded as an unsupported step rather than silently 
 Unsupported paper methods are never silently executed. The compiler records them in
 `unsupported_steps` and records every fallback in `assumptions`. Both are typed records
 with a stable `code`, so they aggregate across runs (see the learning loop below)
-rather than being opaque strings.
+rather than being opaque strings. Detection spans several method dimensions — the model
+algorithm, the cross-validation design (spatial/block/buffered CV is downgraded to random
+k-fold and flagged), the occurrence design (anything other than presence-absence), and
+projection/transfer to another time or region — so the backlog reflects real papers rather
+than model choice alone.
 
 ## Install
 
