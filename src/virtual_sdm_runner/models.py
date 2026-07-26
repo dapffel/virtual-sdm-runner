@@ -66,10 +66,13 @@ class ModelConfig(FrozenModel):
 class EvaluationConfig(FrozenModel):
     cv_folds: int = Field(default=5, ge=2, le=10)
     threshold: float = Field(default=0.5, ge=0, le=1)
+    cv_strategy: Literal["random", "spatial_block"] = "random"
+    # Blocks per grid axis for spatial CV; folds are assembled from whole blocks.
+    n_blocks_per_axis: int = Field(default=8, ge=2, le=32)
 
 
 class ExperimentPlan(FrozenModel):
-    schema_version: Literal["1.0", "1.1"] = "1.1"
+    schema_version: Literal["1.0", "1.1", "1.2"] = "1.2"
     source_title: str
     virtual_species: VirtualSpeciesConfig
     sampling: SamplingConfig
@@ -109,9 +112,10 @@ class QualityScore(FrozenModel):
 
 
 class ExperimentResult(FrozenModel):
-    schema_version: Literal["1.0", "1.1"] = "1.1"
+    schema_version: Literal["1.0", "1.1", "1.2"] = "1.2"
     source_title: str
     model_algorithm: str
+    cv_strategy: str = "random"
     predictor_names: list[str]
     n_presences: int
     n_absences: int

@@ -4,14 +4,24 @@ import numpy as np
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score, confusion_matrix, roc_auc_score
-from sklearn.model_selection import StratifiedKFold, cross_val_predict
+from sklearn.model_selection import (
+    BaseCrossValidator,
+    GroupKFold,
+    StratifiedKFold,
+    cross_val_predict,
+)
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import PolynomialFeatures, StandardScaler
 
 from .ledger import RunLedger
 from .models import ExperimentMetrics, ExperimentPlan, ExperimentResult
 from .quality import compute_quality
-from .simulation import generate_landscape, sample_observations
+from .simulation import (
+    SampledObservations,
+    generate_landscape,
+    sample_observations,
+    spatial_block_ids,
+)
 
 
 def _build_model(plan: ExperimentPlan) -> Pipeline:
@@ -67,6 +77,22 @@ def _build_model(plan: ExperimentPlan) -> Pipeline:
     )
 
 
+def _cross_validation(
+    plan: ExperimentPlan, observations: SampledObservations
+) -> BaseCrossValidator | list[tuple[np.ndarray, np.ndarray]]:
+    """Pick the CV scheme. Spatial blocking holds out whole regions (grouped by
+    block id) so autocorrelated neighbours can't leak between train and test."""
+    if plan.evaluation.cv_strategy == "spatial_block":
+        groups = spatial_block_ids(plan, observations.cell_indices)
+        splitter = GroupKFold(n_splits=plan.evaluation.cv_folds)
+        return list(splitter.split(observations.features, observations.labels, groups=groups))
+    return StratifiedKFold(
+        n_splits=plan.evaluation.cv_folds,
+        shuffle=True,
+        random_state=plan.random_seed,
+    )
+
+
 def run_experiment(plan: ExperimentPlan, *, ledger: RunLedger | None = None) -> ExperimentResult:
     """Execute one reproducible virtual-species experiment from a validated plan.
 
@@ -75,11 +101,7 @@ def run_experiment(plan: ExperimentPlan, *, ledger: RunLedger | None = None) -> 
     """
     landscape = generate_landscape(plan)
     observations = sample_observations(plan, landscape)
-    cross_validation = StratifiedKFold(
-        n_splits=plan.evaluation.cv_folds,
-        shuffle=True,
-        random_state=plan.random_seed,
-    )
+    cross_validation = _cross_validation(plan, observations)
     model = _build_model(plan)
     probabilities = cross_val_predict(
         model,
@@ -119,6 +141,7 @@ def run_experiment(plan: ExperimentPlan, *, ledger: RunLedger | None = None) -> 
     result = ExperimentResult(
         source_title=plan.source_title,
         model_algorithm=plan.model.algorithm,
+        cv_strategy=plan.evaluation.cv_strategy,
         predictor_names=plan.virtual_species.predictor_names,
         n_presences=plan.sampling.n_presences,
         n_absences=plan.sampling.n_absences,

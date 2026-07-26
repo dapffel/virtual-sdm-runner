@@ -74,7 +74,7 @@ def _codes(steps: list) -> set:
     return {step.code for step in steps}
 
 
-def test_spatial_cv_recorded_as_unsupported() -> None:
+def test_spatial_cv_is_executable() -> None:
     plan = compile_experiment(
         {
             "study": {"title": "Spatial CV paper"},
@@ -84,11 +84,26 @@ def test_spatial_cv_recorded_as_unsupported() -> None:
         }
     )
 
-    # The fold count is still honored, but the spatial design is surfaced as a gap.
+    # Spatial block CV now compiles to an executable strategy, not a gap; folds honored.
+    assert plan.evaluation.cv_strategy == "spatial_block"
     assert plan.evaluation.cv_folds == 4
+    assert "unsupported_cv_strategy" not in _codes(plan.unsupported_steps)
+
+
+def test_environmental_block_cv_recorded_as_unsupported() -> None:
+    # "environmental block" contains "block" but is not spatial — must stay a gap.
+    plan = compile_experiment(
+        {
+            "study": {"title": "Env-block CV paper"},
+            "predictors": {"variables": ["BIO1"]},
+            "models": [{"algorithm": "GLM"}],
+            "evaluation": {"cv_strategy": "environmental block cross-validation"},
+        }
+    )
+
+    assert plan.evaluation.cv_strategy == "random"
     step = next(s for s in plan.unsupported_steps if s.code == "unsupported_cv_strategy")
     assert step.feature == "cv_strategy"
-    assert "spatial block 4-fold cross-validation" == step.paper_value
 
 
 def test_random_cv_is_not_flagged() -> None:
@@ -100,6 +115,7 @@ def test_random_cv_is_not_flagged() -> None:
             "evaluation": {"cv_strategy": "10-fold cross-validation"},
         }
     )
+    assert plan.evaluation.cv_strategy == "random"
     assert "unsupported_cv_strategy" not in _codes(plan.unsupported_steps)
 
 

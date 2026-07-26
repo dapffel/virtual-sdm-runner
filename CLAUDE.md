@@ -35,11 +35,12 @@ lit-review JSON  --compile-->  ExperimentPlan  --run-->  ExperimentResult
 - **compile** (`compile_experiment`) is a pure transform: it reads only stable public
   fields from the extraction and never executes an unsupported method. Every fallback is
   recorded as a typed `Assumption`; every method it cannot run is a typed `UnsupportedStep`.
-  Unsupported detection spans the model algorithm, CV design (non-random strategies), the
-  occurrence design (non presence-absence), and projection/transfer, so the learning loop's
-  backlog is not blind to anything but model choice.
+  Unsupported detection spans the model algorithm, CV design, the occurrence design (non
+  presence-absence), and projection/transfer, so the learning loop's backlog is not blind to
+  anything but model choice. Spatial/block CV now compiles to the executable `spatial_block`
+  strategy; only other non-random CV designs remain flagged as gaps.
 - **run** (`run_experiment`) generates the synthetic landscape and known truth, samples
-  presences/absences, fits the model with stratified cross-validation, scores metrics
+  presences/absences, fits the model with random or spatial-block cross-validation, scores metrics
   against both the observations and the known truth, and grades the run.
 
 ### The execution contract

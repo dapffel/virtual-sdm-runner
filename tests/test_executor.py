@@ -104,3 +104,32 @@ def test_run_maxent_experiment() -> None:
 
 def test_maxent_is_reproducible() -> None:
     assert run_experiment(_maxent_plan()) == run_experiment(_maxent_plan())
+
+
+def _spatial_plan() -> ExperimentPlan:
+    return compile_experiment(
+        {
+            "study": {"title": "Spatial block CV paper"},
+            "occurrence": {"total_presences": 300, "total_absences": 300},
+            "predictors": {"variables": ["BIO1", "BIO12", "elevation"]},
+            "models": [{"algorithm": "GLM"}],
+            "evaluation": {"cv_strategy": "spatial block 5-fold cross-validation"},
+        },
+        random_seed=5,
+    )
+
+
+def test_run_spatial_block_experiment() -> None:
+    plan = _spatial_plan()
+    assert plan.evaluation.cv_strategy == "spatial_block"
+
+    result = run_experiment(plan)
+
+    assert result.cv_strategy == "spatial_block"
+    assert 0 <= result.metrics.auc <= 1
+    assert -1 <= result.metrics.tss <= 1
+    assert result.metrics.truth_correlation > 0
+
+
+def test_spatial_block_is_reproducible() -> None:
+    assert run_experiment(_spatial_plan()) == run_experiment(_spatial_plan())

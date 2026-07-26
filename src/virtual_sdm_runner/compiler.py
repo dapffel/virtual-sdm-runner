@@ -31,13 +31,14 @@ ALGORITHM_ALIASES: dict[str, Literal["logistic_regression", "random_forest", "ma
     "maximum entropy": "maxent",
 }
 
-# Cross-validation designs the executor cannot reproduce (it does random stratified
-# k-fold only). Keyed by a marker found in the free-text strategy, valued by a label.
-NON_RANDOM_CV_MARKERS: dict[str, str] = {
-    "spatial": "spatial cross-validation",
-    "block": "block cross-validation",
+# Free-text markers that select the executable spatial-block CV scheme.
+SPATIAL_BLOCK_CV_MARKERS = ("spatial", "block", "checkerboard")
+
+# CV designs the executor still cannot reproduce (it downgrades these to random
+# stratified k-fold). Checked before the spatial markers so that, e.g.,
+# "environmental block" is flagged rather than treated as spatial.
+UNSUPPORTED_CV_MARKERS: dict[str, str] = {
     "buffer": "buffered cross-validation",
-    "checkerboard": "checkerboard cross-validation",
     "environmental": "environmental-block cross-validation",
     "leave-one-out": "leave-one-out cross-validation",
     "jackknife": "jackknife cross-validation",
@@ -100,12 +101,18 @@ def _cv_folds(value: Any, assumptions: list[Assumption]) -> int:
     return 5
 
 
-def _check_cv_strategy(value: Any, unsupported: list[UnsupportedStep]) -> None:
-    """Record a gap when the paper used a non-random CV design we downgrade to k-fold."""
+def _cv_strategy(
+    value: Any, unsupported: list[UnsupportedStep]
+) -> Literal["random", "spatial_block"]:
+    """Select the CV scheme from the paper's free-text strategy.
+
+    Spatial/block designs are now executable; other non-random designs are still
+    downgraded to random k-fold and recorded as a gap.
+    """
     if not isinstance(value, str):
-        return
+        return "random"
     lowered = value.lower()
-    for marker, label in NON_RANDOM_CV_MARKERS.items():
+    for marker, label in UNSUPPORTED_CV_MARKERS.items():
         if marker in lowered:
             unsupported.append(
                 UnsupportedStep(
@@ -118,7 +125,10 @@ def _check_cv_strategy(value: Any, unsupported: list[UnsupportedStep]) -> None:
                     paper_value=value.strip(),
                 )
             )
-            return
+            return "random"
+    if any(marker in lowered for marker in SPATIAL_BLOCK_CV_MARKERS):
+        return "spatial_block"
+    return "random"
 
 
 def _check_occurrence_design(
@@ -265,7 +275,7 @@ def compile_experiment(
         occurrence.get("total_absences"), n_presences, "absences/background points", assumptions
     )
 
-    _check_cv_strategy(evaluation.get("cv_strategy"), unsupported)
+    cv_strategy = _cv_strategy(evaluation.get("cv_strategy"), unsupported)
     _check_occurrence_design(occurrence, unsupported)
     _check_projection(results, unsupported)
 
@@ -277,7 +287,10 @@ def compile_experiment(
         ),
         sampling=SamplingConfig(n_presences=n_presences, n_absences=n_absences),
         model=_model_config(requirements.get("models"), assumptions, unsupported),
-        evaluation=EvaluationConfig(cv_folds=_cv_folds(evaluation.get("cv_strategy"), assumptions)),
+        evaluation=EvaluationConfig(
+            cv_folds=_cv_folds(evaluation.get("cv_strategy"), assumptions),
+            cv_strategy=cv_strategy,
+        ),
         assumptions=assumptions,
         unsupported_steps=unsupported,
         random_seed=random_seed,

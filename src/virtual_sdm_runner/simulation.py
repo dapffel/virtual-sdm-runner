@@ -21,6 +21,7 @@ class VirtualLandscape:
 class SampledObservations:
     features: FloatArray
     labels: IntArray
+    cell_indices: IntArray  # flat grid index of each observation, for spatial CV
 
 
 def _standardize(values: FloatArray) -> FloatArray:
@@ -82,4 +83,25 @@ def sample_observations(plan: ExperimentPlan, landscape: VirtualLandscape) -> Sa
             np.zeros(len(absence_indices), dtype=np.int64),
         ]
     )
-    return SampledObservations(features=landscape.predictors[indices], labels=labels)
+    return SampledObservations(
+        features=landscape.predictors[indices],
+        labels=labels,
+        cell_indices=indices.astype(np.int64),
+    )
+
+
+def spatial_block_ids(plan: ExperimentPlan, cell_indices: IntArray) -> IntArray:
+    """Map each observation's grid cell to a spatial block id.
+
+    The grid is tiled into ``n_blocks_per_axis`` blocks per side; the block a cell
+    falls in is its CV group, so folds hold out whole contiguous regions rather than
+    scattered points — the point of spatial cross-validation.
+    """
+    width = plan.virtual_species.width
+    height = plan.virtual_species.height
+    n = plan.evaluation.n_blocks_per_axis
+    rows = cell_indices // width
+    cols = cell_indices % width
+    block_rows = rows * n // height
+    block_cols = cols * n // width
+    return (block_rows * n + block_cols).astype(np.int64)

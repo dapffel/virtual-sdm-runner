@@ -10,7 +10,7 @@ lit-review JSON
     -> ExperimentPlan
     -> synthetic environmental grid and known virtual-species truth
     -> presence/absence sampling
-    -> SDM (logistic regression, random forest, or MaxEnt) with stratified cross-validation
+    -> SDM (logistic regression, random forest, or MaxEnt) with random or spatial-block CV
     -> metrics against observations and known truth
 ```
 
@@ -24,10 +24,10 @@ Unsupported paper methods are never silently executed. The compiler records them
 `unsupported_steps` and records every fallback in `assumptions`. Both are typed records
 with a stable `code`, so they aggregate across runs (see the learning loop below)
 rather than being opaque strings. Detection spans several method dimensions — the model
-algorithm, the cross-validation design (spatial/block/buffered CV is downgraded to random
-k-fold and flagged), the occurrence design (anything other than presence-absence), and
-projection/transfer to another time or region — so the backlog reflects real papers rather
-than model choice alone.
+algorithm, the cross-validation design (other non-random designs such as buffered,
+environmental-block, or leave-one-out CV are downgraded to random k-fold and flagged), the
+occurrence design (anything other than presence-absence), and projection/transfer to another
+time or region — so the backlog reflects real papers rather than model choice alone.
 
 ## Install
 
@@ -60,6 +60,14 @@ for step in result.unsupported_steps:
     print(step.feature, step.paper_value)
 ```
 
+## Cross-validation
+
+Two evaluation designs are executable. **Random** stratified k-fold is the default. **Spatial
+block** CV tiles the grid into `n_blocks_per_axis` blocks per side and holds out whole blocks
+(via `GroupKFold`), so spatially autocorrelated neighbours cannot leak between train and test.
+The compiler selects it automatically when the paper describes spatial/block/checkerboard CV;
+other non-random designs are downgraded to random k-fold and recorded as an unsupported step.
+
 ## Quality gate
 
 Because the experiment is *virtual*, the true response used to generate the species is
@@ -80,7 +88,7 @@ JSONL log. `learn_from_runs` then aggregates that log into a `LearningReport`:
 
 - **`capability_gaps`** — paper methods that could not be executed, ranked by how many
   papers hit them. This *is* the backlog: it tells you which contract extension
-  (spatial CV, rasters, sampling bias, …) would unlock the most real papers next.
+  (rasters, sampling bias, autocorrelated predictors, …) would unlock the most real papers next.
 - **`frequent_assumptions`** — where the compiler guesses most, i.e. where extraction or
   the contract is weakest.
 
@@ -119,5 +127,5 @@ The compiler accepts either the `SDMRequirements` object itself or the full
 additional fields, keeping this package independent of LLM and PDF dependencies.
 
 `ExperimentPlan.schema_version` is the versioned execution contract. Future additions
-such as raster inputs, spatial cross-validation, sampling bias, and projections
+such as raster inputs, sampling bias, autocorrelated predictor noise, and projections
 should extend that contract only alongside an executable implementation and tests.

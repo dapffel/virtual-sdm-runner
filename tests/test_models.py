@@ -76,7 +76,7 @@ def test_samples_exactly_filling_the_grid_are_valid() -> None:
 
 def test_default_plan_is_valid() -> None:
     plan = _plan()
-    assert plan.schema_version == "1.1"
+    assert plan.schema_version == "1.2"
 
 
 def test_plan_accepts_legacy_schema_version() -> None:
